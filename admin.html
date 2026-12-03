@@ -2063,7 +2063,7 @@ addRoute(/^\/analytics$/, function viewAnalytics(ctx) {
   const host = h('div'); setMain(h('div', pageHead('Аналитика'), host));
   return mountAsync(ctx, host, () => ctx.get('/api/admin/analytics'), (d) => {
     const s = d.summary || {};
-    const items = [['total_users', 'Пользователей'], ['total_listings', 'Объявлений всего'], ['active_listings', 'Активных объявлений'], ['total_transactions', 'Сделок'], ['completed_transactions', 'Завершённых сделок'], ['total_messages', 'Сообщений'], ['open_deal_reports', 'Открытых споров'], ['open_review_reports', 'Жалоб на отзывы'], ['banned_users', 'Заблокировано']];
+    const items = [['total_users', 'Пользователей'], ['total_listings', 'Объявлений всего'], ['active_listings', 'Активных объявлений'], ['total_transactions', 'Сделок'], ['completed_transactions', 'Завершённых сделок'], ['total_messages', 'Сообщений'], ['open_deal_reports', 'Открытых споров'], ['open_review_reports', 'Жалоб на отзывы'], ['banned_users', 'Заблокировано'], ['registrations_7d', 'Регистраций за 7 дней'], ['registrations_30d', 'Регистраций за 30 дней'], ['leads_7d', 'Лидов за 7 дней'], ['leads_30d', 'Лидов за 30 дней'], ['lead_to_deal_30d', 'Лидов дошло до сделки, % (30 дней)']];
     const chart = (title, series) => {
       const max = Math.max(1, ...series.map((x) => x.count)), total = series.reduce((a, b) => a + b.count, 0);
       return h('div.card', h('h3', title), h('p.muted', 'За 30 дней: ' + total), h('div.bars', { role: 'img', 'aria-label': title + ': ' + total + ' за 30 дней' }, series.map((x) => h('i' + (x.count ? '' : '.zero'), { style: { height: Math.max(2, Math.round(x.count / max * 96)) + 'px' }, title: fmtDate(x.date, true) + ': ' + x.count }))));
@@ -2072,6 +2072,8 @@ addRoute(/^\/analytics$/, function viewAnalytics(ctx) {
     host.replaceChildren(h('div.stat-grid', items.map(([k, t]) => bigStat(k, s[k] == null ? 0 : s[k], t))),
       h('div.grid-2', { style: { marginTop: '16px' } }, chart('Новые объявления', (d.daily || {}).listings || []), chart('Сделки', (d.daily || {}).transactions || [])),
       h('div', { style: { marginTop: '16px' } }, chart('Сообщения', (d.daily || {}).messages || [])),
+      h('div.grid-2', { style: { marginTop: '16px' } }, chart('Регистрации', (d.daily || {}).registrations || []), chart('Лиды (новые диалоги по объявлениям)', (d.daily || {}).leads || [])),
+      h('p.muted', { style: { marginTop: '12px' } }, 'Посещения, источники трафика и поведение — в Google Analytics 4; показы и клики в поиске — в Search Console.'),
       h('div.card', { style: { marginTop: '16px' } }, h('h3', 'Категории по числу активных объявлений'), ...cats.map((c) => h('div.hbar', h('span', c.name), h('span.track', h('i', { style: { width: Math.round(c.n / cmax * 100) + '%' } })), h('strong', String(c.n))))));
   });
 }, 'analytics');
@@ -2239,4 +2241,4 @@ boot();
 })();
 </script>
 </body>
-                                                                                                           </html>
+  </html>
