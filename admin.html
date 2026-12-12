@@ -442,6 +442,7 @@ input[type=number],input[type=date]{width:100%;min-height:42px;padding:9px 12px;
     <a class="nav-item" href="#/v19/categories" data-nav="v19cats"><span class="ico" data-ico="grid"></span>Категории</a>
     <a class="nav-item" href="#/v19/pins" data-nav="v19pins"><span class="ico" data-ico="pin"></span>Закрепление</a>
     <a class="nav-item" href="#/v19/quick" data-nav="v19quick"><span class="ico" data-ico="plus"></span>Быстрое создание</a>
+    <a class="nav-item" href="#/v19/maps" data-nav="v19maps"><span class="ico" data-ico="pin"></span>Карты и остановки</a>
     <a class="nav-item" href="#/v19/credits" data-nav="v19credits"><span class="ico" data-ico="coin"></span>Кредиты</a>
     <div class="nav-foot"><div>Поиск по любому ID: нажмите <kbd>/</kbd></div><div id="navApi" hidden></div></div>
   </nav>
@@ -2376,6 +2377,56 @@ addRoute(/^\/v19\/pins$/, function viewV19Pins(ctx) {
   return mountAsync(ctx, host, () => ctx.get('/api/admin/v19/pins'), paint);
 }, 'v19pins');
 
+/* ---------- карты и остановки (19.8) ---------- */
+addRoute(/^\/v19\/maps$/, function viewV19Maps(ctx) {
+  setTitle('Карты и остановки');
+  const out = h('div'), counts = h('div.card'), msg = h('div.form-error', { role: 'alert', hidden: true });
+  const SN = { OK: 'остановки найдены', FAIL: 'не удалось (повторим сами)', EMPTY: 'подтверждено: рядом нет' };
+  function paintCounts(r) {
+    if (!r || !r.counts) return;
+    const parts = Object.keys(SN).map((k) => h('div.row', h('div.row-top', badge(String(r.counts[k] || 0), k === 'OK' ? 'ok' : k === 'FAIL' ? 'warn' : 'info'), h('span', SN[k]))));
+    parts.push(h('div.row', h('div.row-top', badge(String(r.missing || 0), (r.missing || 0) ? 'warn' : 'mute'), h('span', 'ещё не считались'))));
+    counts.replaceChildren(h('h3', 'Остановки у объявлений'), h('div.list', ...parts));
+  }
+  const diagBtn = h('button.btn', { type: 'button', 'data-act': 'osm-diagnose', onclick: () => withBusy(diagBtn, diagnose) }, icon('check'), 'Проверить серверы карт');
+  const recBtn = h('button.btn.btn-ghost', { type: 'button', 'data-act': 'recompute', onclick: () => withBusy(recBtn, recompute) }, 'Пересчитать остановки');
+  async function diagnose() {
+    msg.hidden = true;
+    try {
+      const r = await api('POST', '/api/admin/v19/osm-diagnose', { body: {} });
+      const rows = (r.servers || []).map((x) => h('div.row', { 'data-host': x.host },
+        h('div.row-top', badge(x.ok ? 'работает' : 'не работает', x.ok ? 'ok' : 'err'), h('strong', x.host), h('span.muted', (x.ms != null ? x.ms + ' мс' : '')), h('span.muted', x.status ? 'код ' + x.status : '')),
+        h('div.row-meta', x.ok ? h('span.muted', 'нашёл остановок в тестовой точке: ' + (x.stops == null ? '—' : x.stops)) : h('span', 'Причина: ' + (x.error || '—') + (x.remark ? ' · ' + x.remark : '')))));
+      const g = r.geocode || {};
+      const gRow = h('div.row', h('div.row-top', badge(g.ok ? 'работает' : 'не работает', g.ok ? 'ok' : 'err'), h('strong', 'Поиск адреса (Nominatim)'), h('span.muted', g.ms != null ? g.ms + ' мс' : '')), g.ok ? null : h('div.row-meta', h('span', 'Причина: ' + (g.error || '—'))));
+      const le = r.last_error;
+      out.replaceChildren(
+        h('p', r.good + ' из ' + r.total + ' серверов карт отвечают. ' + (r.good === 0 ? 'Сейчас остановки найти нельзя — сайт повторит расчёт сам, когда хотя бы один заработает.' : 'Этого достаточно: сайт спрашивает серверы по очереди и берёт первый нормальный ответ.')),
+        h('div.list', ...rows, gRow),
+        le ? h('p.faint', 'Последний сбой при реальной работе: ' + fmtDate(le.at) + ' · ' + (le.error || '') + ' · ' + (le.attempts || []).map((a) => a.host + (a.status ? ' ' + a.status : '') + (a.error ? ' (' + a.error + ')' : '')).join('; ')) : h('p.faint', 'Сбоев при реальной работе не записано.'));
+      paintCounts(r);
+    } catch (e) { msg.textContent = errText(e); msg.hidden = false; }
+  }
+  async function recompute() {
+    msg.hidden = true;
+    try {
+      const r = await api('POST', '/api/admin/v19/transport-recompute', { body: { limit: 3 } });
+      const done = r.done || [];
+      toast(done.length ? 'Пересчитано: ' + done.filter((x) => x.ok).length + ' из ' + done.length : 'Пересчитывать нечего', done.some((x) => !x.ok) ? 'err' : 'ok');
+      if (done.some((x) => !x.ok)) { msg.textContent = 'Серверы карт сейчас не отвечают — проверьте кнопкой выше. Расчёт повторится сам.'; msg.hidden = false; }
+      paintCounts(r);
+    } catch (e) { msg.textContent = errText(e); msg.hidden = false; }
+  }
+  setMain(v19Wrap('Карты и остановки',
+    h('div.card', h('h3', 'Проверка серверов карт'),
+      h('p.faint', 'Остановки и «Карта района» берутся из OpenStreetMap. Сайт спрашивает несколько серверов сразу и сам повторяет неудавшееся, а эта кнопка показывает, кто из них сейчас отвечает и почему не отвечает остальные.'),
+      diagBtn, out, msg),
+    counts,
+    h('div.card', h('h3', 'Пересчитать остановки'),
+      h('p.faint', 'Нажмите, если у объявлений нет остановок после сбоя: пересчитываются до 3 объявлений за один раз (лимиты бесплатного тарифа). Обычно это происходит само — при просмотре и по расписанию.'), recBtn)));
+  return mountAsync(ctx, counts, () => ctx.get('/api/admin/v19/transport-status'), paintCounts);
+}, 'v19maps');
+
 /* ---------- быстрое создание ---------- */
 function v19CopyBox(text) {
   const ta = h('textarea', { rows: 6, readonly: true, value: text });
@@ -2861,4 +2912,4 @@ boot();
 })();
 </script>
 </body>
-</html>
+  </html>
