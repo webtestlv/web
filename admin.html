@@ -443,7 +443,7 @@ input[type=number],input[type=date]{width:100%;min-height:42px;padding:9px 12px;
     <a class="nav-item" href="#/v19/pins" data-nav="v19pins"><span class="ico" data-ico="pin"></span>Закрепление</a>
     <a class="nav-item" href="#/v19/quick" data-nav="v19quick"><span class="ico" data-ico="plus"></span>Быстрое создание</a>
     <a class="nav-item" href="#/v19/maps" data-nav="v19maps"><span class="ico" data-ico="pin"></span>Карты и остановки</a>
-    <a class="nav-item" href="#/v19/credits" data-nav="v19credits"><span class="ico" data-ico="coin"></span>Кредиты</a>
+    <a class="nav-item" href="#/v19/credits" data-nav="v19credits" hidden style="display:none"><span class="ico" data-ico="coin"></span>Кредиты</a>
     <div class="nav-foot"><div>Поиск по любому ID: нажмите <kbd>/</kbd></div><div id="navApi" hidden></div></div>
   </nav>
   <div class="nav-back" id="navBack"></div>
@@ -2396,7 +2396,7 @@ addRoute(/^\/v19\/maps$/, function viewV19Maps(ctx) {
       const r = await api('POST', '/api/admin/v19/osm-diagnose', { body: {} });
       const rows = (r.servers || []).map((x) => h('div.row', { 'data-host': x.host },
         h('div.row-top', badge(x.ok ? 'работает' : 'не работает', x.ok ? 'ok' : 'err'), h('strong', x.host), h('span.muted', (x.ms != null ? x.ms + ' мс' : '')), h('span.muted', x.status ? 'код ' + x.status : '')),
-        h('div.row-meta', x.ok ? h('span.muted', 'нашёл остановок в тестовой точке: ' + (x.stops == null ? '—' : x.stops)) : h('span', 'Причина: ' + (x.error || '—') + (x.remark ? ' · ' + x.remark : '')))));
+        h('div.row-meta', x.ok ? h('span.muted', 'нашёл остановок у Рижского вокзала (радиус 1 км): ' + (x.stops == null ? '—' : x.stops)) : h('span', 'Причина: ' + (x.error || '—') + (x.remark ? ' · ' + x.remark : '')), x.snippet ? h('div.muted', { style: 'margin-top:4px;word-break:break-word' }, 'Сервер ответил: ' + x.snippet) : null)));
       const g = r.geocode || {};
       const gRow = h('div.row', h('div.row-top', badge(g.ok ? 'работает' : 'не работает', g.ok ? 'ok' : 'err'), h('strong', 'Поиск адреса (Nominatim)'), h('span.muted', g.ms != null ? g.ms + ' мс' : '')), g.ok ? null : h('div.row-meta', h('span', 'Причина: ' + (g.error || '—'))));
       const le = r.last_error;
@@ -2899,7 +2899,19 @@ addRoute(/^\/v19\/credits$/, function viewV19Credits(ctx) {
       h('div.page-actions', h('button.btn.btn-ghost', { type: 'button', 'data-act': 'broadcast', onclick: () => broadcastModal(refresh) }, icon('megaphone'), 'Написать всем…')),
       h('h4', 'Готовые ответы поддержки'), ...tplCards);
 
-    host.replaceChildren(bonusCard, pricesCard, personCard, mailCard);
+    /* 19.10: главный рубильник — кредиты и продвижение показываются на сайте только когда включено */
+    const on = !!S.credits_enabled;
+    const sw = h('button.btn' + (on ? '.btn-ghost' : ''), { type: 'button', 'data-act': 'credits-switch', onclick: () => withBusy(sw, async () => {
+      const goingOn = !on;
+      if (goingOn && !confirm('Включить кредиты и продвижение на сайте? Пользователи снова увидят кошелёк, «Продвинуть» и приглашение друзей.')) return;
+      try { await api('PUT', '/api/admin/promo/settings', { body: { settings: { credits_enabled: goingOn ? 1 : 0 }, reason: goingOn ? 'Включили кредиты из админки' : 'Выключили кредиты из админки' } }); toast(goingOn ? 'Кредиты включены' : 'Кредиты выключены'); refresh(); }
+      catch (x) { toast(errText(x), 'err'); }
+    }) }, on ? 'Выключить кредиты на сайте' : 'Включить кредиты на сайте');
+    const switchCard = h('div.card', { 'data-card': 'credits-switch' },
+      h('h3', 'Кредиты и продвижение на сайте: ' + (on ? 'ВКЛЮЧЕНЫ' : 'выключены (скрыты)')),
+      h('p.faint', on ? 'Пользователи видят кошелёк, «Продвинуть», приглашение друзей и блок «Продвигаемые».' : 'На сайте нет ни кошелька, ни «Продвинуть», ни приглашений, ни сообщений про кредиты; автоначисление бонуса остановлено. Код и данные сохранены — включение возвращает всё как было (уже завершённое продвижение не возобновляется).'),
+      h('div.page-actions', sw));
+    host.replaceChildren(switchCard, bonusCard, pricesCard, personCard, mailCard);
   }
   reload = mountAsync(ctx, host, () => ctx.get('/api/admin/v19/bonus'), paint);
 }, 'v19credits');
@@ -2912,4 +2924,4 @@ boot();
 })();
 </script>
 </body>
-  </html>
+</html>
